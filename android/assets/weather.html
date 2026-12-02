@@ -34,12 +34,20 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 
 /* ---- sky scene ---- */
 .scene{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+/* when the weather changes, the sky's colours melt from the old weather's to the new one's instead of jumping */
+@property --sky-a{syntax:'<color>';inherits:true;initial-value:#2f6fc0}
+@property --sky-b{syntax:'<color>';inherits:true;initial-value:#9cc8ee}
+@property --sky-c{syntax:'<color>';inherits:true;initial-value:#3f78bd}
+:root{transition:--sky-a 1.8s ease-in-out,--sky-b 1.8s ease-in-out,--sky-c 1.8s ease-in-out}
+@media (prefers-reduced-motion:reduce){:root{transition:none}}
+/* the clouds of the weather just left, fading out over the new ones (see drawClouds) */
+.cloudghost{position:absolute;top:0;left:0;pointer-events:none;transition:opacity 1.6s ease-in-out}
+.cloudghost img{position:absolute;top:0;height:auto;max-width:none}
 /* Where the waterline is on the screen as the page scrolls (--sh: how far it has moved up) and how much of the water
    is still showing (--wf), both driven by the scroll itself; the stars are cut off at that line (see #stars). */
 @property --sh{syntax:'<length>';inherits:true;initial-value:0px}
 @property --wf{syntax:'<number>';inherits:true;initial-value:1}
-.scene{animation:sceneShift linear both,sceneWater linear both;animation-timeline:scroll(root),scroll(root);animation-range:0 600px,0 260px}
-@keyframes sceneShift{to{--sh:600px}}
+.scene{animation:sceneWater linear both;animation-timeline:scroll(root);animation-range:0 160px}   /* the horizon stays put (--sh 0), only fades */
 @keyframes sceneWater{0%{--wf:1}20%{--wf:.94}45%{--wf:.66}70%{--wf:.28}88%{--wf:.07}100%{--wf:0}}
 .glow{position:absolute;left:38%;top:-6vh;width:120vw;height:120vw;max-width:900px;max-height:900px;transform:translate(-50%,-30%);
   background:radial-gradient(circle,rgba(255,252,235,1) 0 3%,rgba(255,246,214,.75) 6%,rgba(255,240,200,.25) 16%,rgba(255,255,255,0) 40%);transition:opacity 1s}
@@ -61,14 +69,29 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
     transparent 76%,rgba(255,80,80,.1) 77.5%,rgba(255,230,90,.1) 79%,rgba(80,140,255,.1) 80.5%,transparent 82%);
   -webkit-mask-image:linear-gradient(#000 20%,rgba(0,0,0,.6) 38%,transparent 49.5%);mask-image:linear-gradient(#000 20%,rgba(0,0,0,.6) 38%,transparent 49.5%)}
 #rainbow.on{opacity:.75}
+/* the rainbow mirrored in the water: the same bow flipped below the waterline, softened and rippled like the other
+   reflections, fading out with depth; it shows and hides with the rainbow */
+#rainbowmirror{position:absolute;left:var(--rbx,70%);top:var(--horizon,45vh);width:min(150vw,1100px);aspect-ratio:1;transform:translate(-50%,-50%) scaleY(-1);border-radius:50%;
+  pointer-events:none;opacity:0;transition:opacity 4s;mix-blend-mode:screen;filter:url(#waterBend) blur(3px) saturate(.85);
+  background:radial-gradient(circle,transparent 0 59%,rgba(130,70,255,.42) 60.5%,rgba(60,120,255,.48) 62%,rgba(50,200,140,.44) 63.6%,rgba(255,232,80,.5) 65.2%,rgba(255,150,50,.46) 66.6%,rgba(255,60,60,.4) 68%,transparent 69.5%);
+  -webkit-mask-image:linear-gradient(transparent 4%,rgba(0,0,0,.5) 17%,rgba(0,0,0,.7) 28%,rgba(0,0,0,.4) 40%,transparent 49.5%);mask-image:linear-gradient(transparent 4%,rgba(0,0,0,.5) 17%,rgba(0,0,0,.7) 28%,rgba(0,0,0,.4) 40%,transparent 49.5%)}
+#rainbowmirror.on{opacity:.8}
 #clouds{position:absolute;top:0;left:0;right:0;transition:opacity .6s,filter 1s}
 /* storm overcast belongs to the sky above the water: it slides up and away with the page as you scroll down */
-#clouds.wet{animation:cloudsAway linear both;animation-timeline:scroll(root);animation-range:0 600px}
-/* The water (its picture, the cloud reflection and the number's reflection) is one layer drawn at its place on the
-   page; the phone's compositor slides it up with the page and fades it over the first 260 px, in step with the
-   finger, so it never lags behind the scroll. The rain falls on its own screen-fixed canvas (#fx) above it. */
-#waterLayer{position:absolute;inset:0;pointer-events:none;
-  animation:cloudsAway linear both,waterFade linear both;animation-timeline:scroll(root),scroll(root);animation-range:0 600px,0 260px}
+/* Like the system weather app, the horizon stays where it is on the screen and the page slides over it: as you scroll
+   down, the number glides up and away while the water (its picture, the cloud, star and number reflections) fades out
+   in place over the first 160 px, and the clouds fade over the first 320 px; scrolling back up brings them back the
+   same way. All driven by the scroll on the phone's compositor, in step with the finger. The rain falls on its own
+   screen-fixed canvas (#fx) above. */
+#cloudsFade{position:absolute;inset:0;pointer-events:none;animation:skyFade linear both;animation-timeline:scroll(root);animation-range:0 320px}
+/* Like the system weather app, clouds gather in a band across the top of the sky (around the header and the moon)
+   and thin out to clear sky by about a third of the way down; rain and storms keep their full overcast. The same band
+   is applied to the clouds' reflection, so the water still mirrors exactly what's in the sky. */
+.scene.cband #cloudsFade,.scene.cband #mirrorstrip{
+  -webkit-mask-image:linear-gradient(#000 0,#000 15vh,rgba(0,0,0,.55) 23vh,rgba(0,0,0,.15) 30vh,transparent 36vh);
+  mask-image:linear-gradient(#000 0,#000 15vh,rgba(0,0,0,.55) 23vh,rgba(0,0,0,.15) 30vh,transparent 36vh)}
+@keyframes skyFade{0%{opacity:1}30%{opacity:.85}65%{opacity:.4}100%{opacity:0}}
+#waterLayer{position:absolute;inset:0;pointer-events:none;animation:waterFade linear both;animation-timeline:scroll(root);animation-range:0 160px}
 @keyframes waterFade{0%{opacity:1}20%{opacity:.94}45%{opacity:.66}70%{opacity:.28}88%{opacity:.07}100%{opacity:0}}
 canvas#water{position:absolute;left:0;top:0;width:100%;height:100%}
 /* over water the clouds stop at the waterline (--horizon, the foot of the big number, set by the rain loop). The cut
@@ -81,7 +104,7 @@ canvas#water{position:absolute;left:0;top:0;width:100%;height:100%}
 #cloudmirror{position:absolute;left:0;right:0;top:var(--horizon,45vh);height:var(--horizon,45vh);overflow:hidden;pointer-events:none;opacity:0;
   -webkit-mask-image:linear-gradient(#000,rgba(0,0,0,.75) 25%,rgba(0,0,0,.38) 55%,transparent 85%);mask-image:linear-gradient(#000,rgba(0,0,0,.75) 25%,rgba(0,0,0,.38) 55%,transparent 85%)}
 #cloudmirror .flip{position:absolute;inset:0;transform:scaleY(-1)}
-#mirrorstrip{position:absolute;top:0;left:0;will-change:transform}
+#mirrorstrip{position:absolute;top:0;left:0;width:300vw;height:100vh;will-change:transform}
 #mirrorstrip img{position:absolute;top:0;height:auto;max-width:none}
 @keyframes cloudsAway{to{transform:translate3d(0,-600px,0)}}
 #cloudstrip{position:absolute;top:0;left:0;will-change:transform;transition:filter 2s,opacity 1.5s}
@@ -91,7 +114,7 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
 /* lightning: a soft glow lighting the clouds from where the bolt strikes, and the bolt itself (see strike) */
 #flash,#bolt{position:absolute;inset:0;pointer-events:none;opacity:0}
 #flash{background:radial-gradient(circle at var(--fx,50%) var(--fy,20%),rgba(235,240,255,.5),rgba(205,218,255,.2) 38%,rgba(185,200,255,.07) 70%,rgba(185,200,255,0))}
-#bolt svg{display:block;filter:drop-shadow(0 0 6px rgba(200,215,255,.9))}
+#bolt svg{display:block;filter:drop-shadow(0 0 14px rgba(170,195,255,.95)) drop-shadow(0 0 4px rgba(255,255,255,.95))}
 .water-reflection{position:absolute;pointer-events:none;white-space:nowrap;text-align:center;transform-origin:center bottom;opacity:0;
   /* the number seen in the water: bent by ripples (#waterBend), a little darker and duller than the number itself,
      strongest at the waterline and fading out with depth; it only breathes gently, never tilts as a whole */
@@ -101,6 +124,11 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
   animation:waterWaver 6s ease-in-out infinite}
 @keyframes waterWaver{0%,100%{transform:scale(1,-.86)}50%{transform:scale(1.01,-.89)}}
 /* clear nights: three star layers twinkling out of step, a dim crescent moon, and now and then a shooting star */
+/* the sun sets behind the water: its glow, halo and rays are cut off at the waterline (moving up with it as the page
+   scrolls, and letting go as the water fades), so near sunrise and sunset it sinks into the water */
+#sunbox{position:absolute;inset:0;pointer-events:none;
+  -webkit-mask-image:linear-gradient(#000 calc(var(--horizon,45vh) - var(--sh) - 1px),rgba(0,0,0,calc(1 - var(--wet,0) * var(--wf))) calc(var(--horizon,45vh) - var(--sh)));
+  mask-image:linear-gradient(#000 calc(var(--horizon,45vh) - var(--sh) - 1px),rgba(0,0,0,calc(1 - var(--wet,0) * var(--wf))) calc(var(--horizon,45vh) - var(--sh)))}
 #stars{position:absolute;inset:0;transition:opacity 1.5s;
   /* no stars under the water: they stop at the waterline (following it up as the page scrolls) and come back below
      it only as the water itself fades away */
@@ -137,6 +165,34 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
 
 /* ---- top bar ---- */
 .app{position:relative;z-index:1;max-width:560px;margin:0 auto}
+/* Fog: a soft bank of the app's own cloud drifting across the foot of the big number and over the water, in front of
+   the page (it never takes touches). It covers only the lower part of the digits, so the temperature stays readable,
+   and fades away with the water as you scroll down. */
+#fogveil{position:fixed;left:0;right:0;top:calc(var(--horizon,45vh) - 52px);height:230px;z-index:2;pointer-events:none;
+  opacity:0;transition:opacity 1.8s ease-in-out;
+  -webkit-mask-image:linear-gradient(transparent 0,#000 12%,#000 48%,rgba(0,0,0,.45) 68%,transparent 92%);
+  mask-image:linear-gradient(transparent 0,#000 12%,#000 48%,rgba(0,0,0,.45) 68%,transparent 92%)}
+#fogveil.on{opacity:1}
+/* in fog the horizon disappears: a band of haze in the sky's own colour sits right on the waterline (52 px down the
+   veil), densest at the line and fading out above and below, so sky and water blend into each other */
+#fogveil::before{content:'';position:absolute;left:0;right:0;top:4px;height:96px;
+  background:linear-gradient(transparent,color-mix(in srgb,var(--sky-b) 55%,transparent) 32%,color-mix(in srgb,var(--sky-b) 88%,transparent) 50%,color-mix(in srgb,var(--sky-b) 50%,transparent) 70%,transparent)}
+#fogveil.night::before{background:linear-gradient(transparent,color-mix(in srgb,var(--sky-b) 45%,transparent) 32%,color-mix(in srgb,var(--sky-b) 70%,transparent) 50%,color-mix(in srgb,var(--sky-b) 40%,transparent) 70%,transparent)}
+#fogveil i{position:absolute;inset:0 auto 0 0;width:400%;display:block;
+  background:url(clouds-heavy-2.webp) 0 -70px/25% auto no-repeat,url(clouds-heavy-3.webp) 33.33% -70px/25% auto no-repeat,
+    url(clouds-heavy-4.webp) 66.66% -70px/25% auto no-repeat,url(clouds-heavy-5.webp) 100% -70px/25% auto no-repeat;
+  opacity:.42;filter:brightness(1.12) saturate(.3) contrast(1.2);animation:fogDrift 140s ease-in-out infinite alternate}
+/* the nearer, thicker bank over the water in front: bigger, lower, a little faster, so the fog has depth */
+#fogveil i.near{top:70px;opacity:.6;background-size:25% auto;background-position:0 -40px,33.33% -40px,66.66% -40px,100% -40px;
+  width:520%;animation-duration:95s;animation-direction:alternate-reverse;
+  -webkit-mask-image:linear-gradient(transparent 0,#000 25%,#000 45%,transparent 85%);mask-image:linear-gradient(transparent 0,#000 25%,#000 45%,transparent 85%)}
+#fogveil i:not(.near){-webkit-mask-image:linear-gradient(#000 0,#000 45%,transparent 70%);mask-image:linear-gradient(#000 0,#000 45%,transparent 70%)}
+#fogveil.night i.near{opacity:.5}
+#fogveil.night i{opacity:.38;filter:brightness(.5) saturate(.5) hue-rotate(12deg)}
+@keyframes fogDrift{to{transform:translateX(-75%)}}
+#fogveil{animation:fogAway linear both;animation-timeline:scroll(root);animation-range:0 160px}
+@keyframes fogAway{0%{filter:opacity(1)}45%{filter:opacity(.6)}100%{filter:opacity(0)}}
+@media (prefers-reduced-motion:reduce){#fogveil i{animation:none}}
 .top{position:relative;z-index:5;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px;
   padding:calc(var(--sat,env(safe-area-inset-top,0px)) + 10px) max(18px,var(--sar,env(safe-area-inset-right,0px))) 8px max(18px,var(--sal,env(safe-area-inset-left,0px)))}
 .round{width:44px;height:44px;border-radius:50%;border:0;background:var(--btn);display:grid;place-items:center;
@@ -174,6 +230,9 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
 /* the number sits down close to the glow beneath it; a visual shift only, so the glow, the line above and the
    hourly row below all stay where they are */
 .bignum{translate:0 var(--num-drop,24px)}
+/* the big number alone sits 8 px higher (as much as it can without touching the line above it) (the summary lines stay put); the waterline is measured from its foot, so the
+   water and every reflection rise with it */
+.hero .bignum{translate:0 calc(var(--num-drop,24px) - 8px)}
 .side{display:flex;flex-direction:column;justify-content:space-between;padding:4px 0 6px;position:absolute;left:calc(100% + 6px);top:0;bottom:0;white-space:nowrap}
 .side .u{font-size:34px;font-weight:400;color:rgba(222,243,253,.88);line-height:1;text-shadow:0 1px 2px rgba(0,30,80,.4),0 0 10px rgba(0,40,100,.3)}
 .side .fl{font-size:13px;color:rgba(228,245,253,.9);line-height:1.25;font-weight:700;text-shadow:0 1px 2px rgba(0,30,80,.55),0 0 8px rgba(0,40,100,.45)}  /* readable over bright clouds */
@@ -426,15 +485,18 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
 .devsky::-webkit-scrollbar{display:none}
 .devsky button{flex:none;border:0;border-radius:10px;padding:5px 9px;background:none;color:rgba(255,255,255,.8);font:inherit;font-size:11.5px;white-space:nowrap}
 .devsky button.on{background:rgba(255,255,255,.9);color:#1d3557;font-weight:600}
-/* weather alert banner under the temperature, tinted by severity */
-.walert{display:flex;align-items:center;gap:8px;width:100%;margin:10px 0 0;padding:10px 14px;border-radius:16px;font:inherit;font-size:15px;color:#fff;text-align:left;
+/* weather alert banner: a compact pill floating on the water, centred between the big number and the hourly
+   forecast (placed by placeAlert), tinted by severity; it takes no room, so nothing around it moves */
+.walert{position:absolute;left:50%;top:var(--at,0px);transform:translate(-50%,-50%);z-index:3;max-width:min(94%,400px);white-space:nowrap;
+  display:flex;align-items:center;gap:8px;margin:0;padding:9px 13px 9px 12px;border-radius:999px;font:inherit;font-size:14px;color:#fff;text-align:left;
+  animation:alertIn .5s cubic-bezier(.2,.8,.2,1) both;
   border:1px solid color-mix(in srgb,var(--sev) 55%,transparent);background:color-mix(in srgb,var(--sev) 24%,var(--btn));
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 6px 18px rgba(0,0,0,.12)}
 .walert > svg:first-child{color:var(--sev);flex:none}
 .walert .ev{font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .walert .more{font-size:13px;color:var(--ink-soft);flex:none}
 .walert .go{opacity:.7;flex:none}
-#main > .walert{grid-column:1 / -1}
+@keyframes alertIn{from{opacity:0;transform:translate(-50%,calc(-50% + 8px)) scale(.96)}}
 /* the alert popup */
 .apanel .mi svg{width:24px;height:24px}
 .wlist{display:flex;flex-direction:column;gap:10px;margin-top:14px}
@@ -932,19 +994,22 @@ input{-webkit-user-select:text;user-select:text}
 </defs></svg>
 <div class="scene" aria-hidden="true">
   <div class="horizon" hidden></div>
-  <div class="glow" id="glow"></div>
+  <div id="sunbox">
+    <div class="glow" id="glow"></div>
+    <div class="rays" id="rays"></div>
+    <div class="halo" id="halo"></div>
+    <div class="flare" id="f1" style="left:44%;top:18vh;width:22px;height:22px"></div>
+    <div class="flare" id="f2" style="left:47%;top:24vh;width:44px;height:44px"></div>
+  </div>
   <div id="stars" style="opacity:0"><canvas></canvas><canvas></canvas><canvas></canvas></div>
   <div class="moon" id="moon" style="opacity:0"></div>
-  <div class="rays" id="rays"></div>
-  <div class="halo" id="halo"></div>
-  <div class="flare" id="f1" style="left:44%;top:18vh;width:22px;height:22px"></div>
-  <div class="flare" id="f2" style="left:47%;top:24vh;width:44px;height:44px"></div>
-  <div id="clouds"><div id="cloudstrip"><img alt=""><img alt=""></div></div>
+  <div id="cloudsFade"><div id="clouds"><div id="cloudstrip"><img alt=""><img alt=""></div></div></div>
   <div id="rainbow"></div>
   <div class="suntint" id="suntint"></div>
   <div class="sunwash" id="sunwash"></div>
   <div id="waterLayer">
     <div id="starmirror"><canvas></canvas></div>
+    <div id="rainbowmirror"></div>
     <div id="cloudmirror"><div class="flip"><div id="mirrorstrip"></div></div></div>
     <div class="water-reflection" id="waterReflection"></div>
     <canvas id="water"></canvas>
@@ -964,6 +1029,7 @@ input{-webkit-user-select:text;user-select:text}
   <canvas id="fx"></canvas>
 </div>
 
+<div id="fogveil" aria-hidden="true"><i></i><i class="near"></i></div>
 <div class="app">
   <header class="top">
     <button class="round" id="placeBtn" aria-label="Change city">
@@ -1158,10 +1224,10 @@ const SKY = {
 };
 
 // ---- icons ----
-// Puffy cloud: three domes on a rounded base. (x,y) = centre, k = scale (1 = fills a 64 box)
-const cloudShape = (x,y,k,fill) => `<g transform="translate(${x} ${y}) scale(${k})" fill="${fill}">
-  <circle cx="-12.5" cy="1" r="12"/><circle cx="2.5" cy="-5" r="17"/><circle cx="17" cy="3" r="11"/>
-  <rect x="-25" y="1" width="53" height="13" rx="6.5"/></g>`;
+// Puffy cloud: one smooth outline (a small puff on the left, a big dome, a puff on the right) filled with a single
+// gradient, so there are no seams or bands where separate shapes overlap. (x,y) = centre, k = scale (1 = fills a 64 box)
+const cloudShape = (x,y,k,fill) => `<path transform="translate(${x} ${y}) scale(${k})" fill="${fill}"
+  d="M-16 14a10.5 10.5 0 0 1-1.5-20.9 16 16 0 0 1 30.2-4.3 12.5 12.5 0 0 1 6.8 24.2z"/>`;
 const sunBall = (x,y,r,rays) => (rays ? [0,45,90,135,180,225,270,315].map(a=>`<line x1="${x}" y1="${y-r*1.42}" x2="${x}" y2="${y-r*1.72}" stroke="#ffc233" stroke-width="${r*.26}" stroke-linecap="round" transform="rotate(${a} ${x} ${y})"/>`).join('') : '') + `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#gSun)"/>`;
 const moonShape = (x,y,r) => `<path fill="url(#gMoon)" d="M${x+r*.2} ${y-r*.98}A${r} ${r} 0 1 0 ${x+r*.98} ${y+r*.2}A${r*.85} ${r*.85} 0 0 1 ${x+r*.2} ${y-r*.98}z"/>`;
 const dropShape = (x,y) => `<path fill="url(#gDrop)" d="M${x+3} ${y}c-1 4-6 7-5.2 10.6a2.8 2.8 0 0 0 5.4 .2c.6-3.6-.2-7 -.2-10.8z"/>`;
@@ -1174,7 +1240,8 @@ function icon(kind, day=true){
     case 'fog': b = cloudShape(32,26,1,'url(#gCloud)') + `<g stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".9"><line x1="12" y1="50" x2="51" y2="50"/><line x1="18" y1="58" x2="56" y2="58"/></g>`; break;
     case 'rain': b = dropShape(18,42)+dropShape(31,44)+dropShape(44,42) + cloudShape(32,24,1,'url(#gCloudRain)'); break;
     case 'snow': b = cloudShape(32,24,1,'url(#gCloud)') + [[19,48],[32,54],[45,48]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.6" fill="#fff"/>`).join(''); break;
-    case 'storm': b = cloudShape(32,24,1,'url(#gCloudStorm)') + `<path fill="url(#gBolt)" d="M35 36l-11 15h8l-4 13 13-18h-8l4-10z"/>`; break;
+    // a thunderstorm: a big bold bolt striking down out of the cloud, so the lightning reads even at icon size
+    case 'storm': b = cloudShape(32,21,.94,'url(#gCloudStorm)') + `<path fill="url(#gBolt)" stroke="#8a5a00" stroke-opacity=".35" stroke-width="1" stroke-linejoin="round" d="M37 25L19 47h11l-6 16 22-25H35l6-13z"/>`; break;
   }
   return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true">${b}</svg>`;
 }
@@ -1253,10 +1320,16 @@ const TEMP_TINT = {
   snow:   ['#ffffff','#f8fbff','#eaf3ff','#d6e8fb','rgba(225,240,255,.45)']    // snow: bright frost
 };
 const NIGHT_TINT = ['#fbfbff','#e8e9ff','#c9cdfa','#adb4ef','rgba(185,190,255,.38)']; // clear nights: moonlit lavender
+// The big number takes its colour from the live sky: near-white at the top of the digits, deepening into the sky's own
+// light colour toward the bottom, with a soft glow of the same hue. It reads the sky's colour variables, so it follows
+// sunrise, sunset and night, and glides along with the sky when the weather changes.
 function tintTemp(kind, day){
-  const t = !day && (kind==='clear'||kind==='partly') ? NIGHT_TINT : TEMP_TINT[kind] || TEMP_TINT.cloud;
   const R = document.documentElement.style;
-  ['--t1','--t2','--t3','--t4','--tg'].forEach((v, i) => R.setProperty(v, t[i]));
+  R.setProperty('--t1', 'color-mix(in srgb,var(--sky-b) 12%,#fff)');
+  R.setProperty('--t2', 'color-mix(in srgb,var(--sky-b) 26%,#fff)');
+  R.setProperty('--t3', 'color-mix(in srgb,var(--sky-b) 44%,#fff)');
+  R.setProperty('--t4', `color-mix(in srgb,var(--sky-a) ${day ? 30 : 22}%,color-mix(in srgb,var(--sky-b) 58%,#fff))`);
+  R.setProperty('--tg', 'color-mix(in srgb,var(--sky-b) 42%,transparent)');
 }
 // ---- the sun: where it is and what light it gives, from today's sunrise and sunset at this place ----
 let sunKind = 'clear', sunOverride = null, sunBase = null;
@@ -1276,15 +1349,23 @@ function sunState(){
   return {f, warm, twi, up: f > 0 && f < 1, now, rise, set};
 }
 const mixC = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+let sunRef = null;                                        // where the sun is, for its reflection on the water
 function sunTick(){
   const st = sunState(); if (!st) return;
   const kind = sunKind, clearish = kind === 'clear' || kind === 'partly', cloudy = !clearish;
   const R = document.documentElement.style, g = $('glow'), h = $('halo');
   const fc = Math.max(0, Math.min(1, st.f)), alt = st.up ? Math.sin(Math.PI * fc) : 0;
-  // sun glow moves east to west across the top of the sky, low near the horizon at sunrise and sunset
-  const ry = $('rays');
+  // The sun crosses from east to west on an arc that starts and ends on the water's horizon (the foot of the big
+  // number): at sunrise and sunset its centre sits right on the waterline, half sunk, and before sunrise or after
+  // sunset it's below it, hidden by the water. At midday it's near the top of the screen.
+  const ry = $('rays'), num = document.querySelector('.bignum .temp')?.getBoundingClientRect();
+  const hz = num && num.height ? num.bottom - 2 + scrollY : innerHeight * .45, high = innerHeight * .04;
+  const below = st.up ? 0 : Math.min(1, (st.now > st.set ? st.now - st.set : st.rise - st.now) / 50);   // how far past sunset / before sunrise
+  const cy = st.up ? hz - alt * (hz - high) : hz + below * innerHeight * .12;
+  const core = .2 * Math.min(innerWidth * 1.2, 900);                       // the glow's bright core sits this far below its anchor
   g.style.left = h.style.left = ry.style.left = (8 + 84 * fc) + '%';
-  g.style.top = h.style.top = ry.style.top = (34 - 42 * alt) + 'vh';
+  g.style.top = h.style.top = ry.style.top = Math.round(cy - core) + 'px';
+  sunRef = {x: (8 + 84 * fc) / 100 * innerWidth, alt: st.up ? alt : -below, warm: st.warm, vis: (st.up ? 1 : Math.max(0, 1 - below * 3)) * (clearish ? 1 : kind === 'cloud' ? .35 : 0)};
   ry.style.opacity = st.up ? (kind === 'clear' ? 1 : kind === 'partly' ? .5 : 0) * Math.min(1, alt * 2.5) * (1 - st.warm * .6) : 0;
   const sunVis = st.up ? (clearish ? 1 : .3) : st.twi * (clearish ? .5 : .2);
   g.style.opacity = sunVis; h.style.opacity = clearish && st.up ? Math.min(1, alt * 1.6) : 0;
@@ -1338,8 +1419,10 @@ function rainbow(force){
     el.style.setProperty('--rbx', (100 - (8 + 84 * fc)) + '%');        // centred opposite the sun
     const r = document.querySelector('.bignum .temp')?.getBoundingClientRect();   // it stands on the horizon at the number's foot
     if (r && r.height) el.style.top = Math.round(r.bottom + scrollY) + 'px';
+    const m = $('rainbowmirror'); m.style.setProperty('--rbx', el.style.getPropertyValue('--rbx')); m.style.top = el.style.top;
   }
   el.classList.toggle('on', on);
+  $('rainbowmirror').classList.toggle('on', on);
 }
 function scene(kind, day, bare = false){
   sunKind = kind;
@@ -1370,16 +1453,33 @@ function drawClouds(kind, day, bare = false){
   const box = $('clouds');
   const set = CLOUD_SET[kind];
   cloudsBare = bare;
+  const fv = $('fogveil'); fv.classList.toggle('on', kind === 'fog' && !bare); fv.classList.toggle('night', !day);
   const wet = kind !== 'snow';                              // there's water under the sky in every weather but snow
   box.classList.toggle('wet', wet);
   if (!wet) $('cloudmirror').style.opacity = 0;
   if (set !== cloudSet) {
-    cloudSet = set;
-    box.style.opacity = 0;
-    const first = new Image(); first.onload = () => { if (!cloudsBare) box.style.opacity = 1; }; first.src = tileSrc(0);
+    const strip = $('cloudstrip'), shown = cloudSet && strip.children.length && getComputedStyle(box).opacity !== '0';
+    if (shown && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // a weather change: keep a copy of the old clouds where they are and fade it out while the new ones fade in
+      box.querySelectorAll('.cloudghost').forEach(g => g.remove());
+      const ghost = strip.cloneNode(true); ghost.removeAttribute('id'); ghost.className = 'cloudghost';
+      ghost.style.transform = strip.style.transform; ghost.style.filter = strip.style.filter; ghost.style.opacity = strip.style.opacity || 1;
+      strip.after(ghost);
+      requestAnimationFrame(() => requestAnimationFrame(() => { ghost.style.opacity = 0; }));
+      setTimeout(() => ghost.remove(), 1800);
+      strip.style.transition = 'none'; strip.style.opacity = 0; void strip.offsetWidth; strip.style.transition = '';
+      cloudSet = set;
+      const first = new Image(); first.onload = () => { strip.style.opacity = ''; if (!cloudsBare) box.style.opacity = 1; }; first.src = tileSrc(0);
+    } else {
+      cloudSet = set;
+      box.style.opacity = 0;
+      const first = new Image(); first.onload = () => { if (!cloudsBare) box.style.opacity = 1; }; first.src = tileSrc(0);
+    }
   } else box.style.opacity = bare ? 0 : 1;      // the clouds fade away for a cloudless sky, and back when they return
   if (bare) box.style.opacity = 0;
-  box.style.filter = !day ? (kind==='storm' ? 'brightness(.3) contrast(.86) saturate(.6) hue-rotate(10deg)' : kind==='rain' ? 'brightness(.34) saturate(.7) hue-rotate(10deg)' : 'brightness(.44) saturate(.85) hue-rotate(10deg)')
+  document.querySelector('.scene').classList.toggle('cband', kind !== 'rain' && kind !== 'storm');
+  // at night the band glows a soft blue-grey against the dark sky, like moonlit cloud, rather than going near-black
+  box.style.filter = !day ? (kind==='storm' ? 'brightness(.3) contrast(.86) saturate(.6) hue-rotate(10deg)' : kind==='rain' ? 'brightness(.34) saturate(.7) hue-rotate(10deg)' : 'brightness(1.02) saturate(.4) contrast(1.04) hue-rotate(12deg)')
     : ({fog:'saturate(.45) brightness(1.04) contrast(.9)', rain:'brightness(.8) saturate(.6)', snow:'brightness(.95) saturate(.6)', storm:'brightness(.62) contrast(.86) saturate(.5)'})[kind] || 'none';
   $('cloudmirror').style.filter = (box.style.filter === 'none' ? '' : box.style.filter + ' ') + 'brightness(.9) blur(1px)';
   if (!cloudLoop) cloudLoop = requestAnimationFrame(moveClouds);
@@ -1694,24 +1794,41 @@ function strike(){
   const fl = $('flash'), bo = $('bolt'), withBolt = Math.random() < .6;
   fl.style.setProperty('--fx', (x0 / W * 100).toFixed(1) + '%'); fl.style.setProperty('--fy', (yEnd * .45 / H * 100).toFixed(1) + '%');
   if (withBolt) {
-    // the main channel zig-zags down; one branch splits off part way
-    const pts = [[x0, -8]], steps = 11 + Math.floor(Math.random() * 6), dy = (yEnd + 8) / steps;
-    let x = x0, y = -8;
-    for (let i = 0; i < steps; i++) { x += (Math.random() - .5) * W * .075; y += dy * (.7 + Math.random() * .6); pts.push([x, y]); }
-    const from = 3 + Math.floor(Math.random() * (steps - 6)), side = Math.random() < .5 ? -1 : 1, br = [pts[from]];
-    let [bx, by] = pts[from];
-    for (let i = 0; i < 4 + Math.floor(Math.random() * 3); i++) { bx += side * W * (.02 + Math.random() * .04); by += dy * (.6 + Math.random() * .5); br.push([bx, by]); }
-    const d = a => 'M' + a.map(([u, v]) => u.toFixed(1) + ' ' + v.toFixed(1)).join(' L');
-    bo.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="${d(pts)}" stroke="rgba(185,205,255,.45)" stroke-width="9"/><path d="${d(br)}" stroke="rgba(185,205,255,.35)" stroke-width="6"/>
-      <path d="${d(pts)}" stroke="#fff" stroke-width="2.4"/><path d="${d(br)}" stroke="rgba(255,255,255,.85)" stroke-width="1.4"/></svg>`;
+    // A stylized bolt in the app's illustrated look (not a scribbled line): a solid shape with a few bold zig-zags,
+    // thick at the top and tapering to a sharp point, white with a pale-blue edge and one clean glow; sometimes a
+    // smaller forked branch. It snaps down from the top in a blink, then flickers out with the sky's flash.
+    const zig = (sx, sy, ex, ey, n, w0, swing) => {          // centre points, each turn swinging the other way
+      const pts = [[sx, sy]];
+      for (let i = 1; i < n; i++) {
+        const t = i / n, side = i % 2 ? 1 : -1;
+        pts.push([sx + (ex - sx) * t + side * swing * (.6 + Math.random() * .5), sy + (ey - sy) * (t + (Math.random() - .5) * .08)]);
+      }
+      pts.push([ex, ey]);
+      // the outline: each point pushed half the (shrinking) width to either side, so every facet is a crisp angle
+      const L = [], R = [];
+      pts.forEach(([x, y], i) => { const w = w0 * (1 - i / (pts.length - 1)) + .6; L.push([x - w / 2, y]); R.push([x + w / 2, y]); });
+      return {pts, d: 'M' + L.concat(R.reverse()).map(([u, v]) => u.toFixed(1) + ' ' + v.toFixed(1)).join(' L') + ' Z'};
+    };
+    const ex = x0 + (Math.random() - .5) * W * .22, main = zig(x0, -10, ex, yEnd, 4 + Math.floor(Math.random() * 2), 14, W * .06);
+    let branch = '';
+    if (Math.random() < .55) {
+      const [bx, by] = main.pts[1 + Math.floor(Math.random() * (main.pts.length - 2))], side = Math.random() < .5 ? -1 : 1;
+      branch = zig(bx, by, bx + side * W * (.12 + Math.random() * .08), by + (yEnd - by) * (.45 + Math.random() * .2), 3, 7, W * .028).d;
+    }
+    bo.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      <defs><linearGradient id="boltFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#f4f7ff"/><stop offset="1" stop-color="#cfdcff"/></linearGradient></defs>
+      ${branch ? `<path d="${branch}" fill="url(#boltFill)" stroke="#9fb8ff" stroke-width="1.1" stroke-linejoin="miter"/>` : ''}
+      <path d="${main.d}" fill="url(#boltFill)" stroke="#9fb8ff" stroke-width="1.3" stroke-linejoin="miter"/></svg>`;
   }
   const flicker = k => [{opacity: 0}, {opacity: k, offset: .07}, {opacity: k * .22, offset: .16}, {opacity: k * .85, offset: .27}, {opacity: 0}];
   fl.animate(flicker(1), {duration: 700, easing: 'ease-out'});
-  if (withBolt) bo.animate(flicker(1), {duration: 620, easing: 'ease-out'});
+  if (withBolt) {
+    bo.animate([{clipPath: 'inset(0 0 100% 0)'}, {clipPath: 'inset(0 0 0% 0)'}], {duration: 90, easing: 'cubic-bezier(.3,0,.2,1)'});   // snaps down
+    bo.animate([{opacity: 1}, {opacity: 1, offset: .22}, {opacity: .25, offset: .3}, {opacity: .9, offset: .4}, {opacity: 0}], {duration: 650, easing: 'ease-out'});
+  }
 }
 window.__strike = () => strike();   // test hook
-let lastHorizon='', lastMirror='', windTest=null;
+let lastHorizon='', lastMirror='', windTest=null, lastPType=null, lastFierce=false, lastSlantSeen=0;
 // ---- shake the phone and the water is troubled: a burst of rings and wobbling reflections that settle again ----
 let stir=0, stirAt=0, stirFn=null;                       // how stirred up the water is (0 calm .. 1), and the ring burst
 function troubleWater(power){
@@ -1768,8 +1885,24 @@ function particles(kind){
   let slant = type==='rain' ? rainSlant(fierce) : 0;
   // Rain is time-based, so it keeps the same calmer speed at 60, 90 or 120 Hz.
   // The drops move at 62% of their old rate, with a little natural variation.
-  parts = Array.from({length:N},()=>({x:Math.random(),y:Math.random(),v:(type==='rain'?.0075+Math.random()*.006:.0015+Math.random()*.002)*(fierce?1.55:1),r:Math.random(),d:Math.random()}));
-  let last=0, ripples=[], waterA=0, numA=0, snowAge=0, drift=null, lastPy=0, lastDepth=0, cloudA=0;
+  // When the weather changes, rain and snow come and go the way they do outside: new drops arrive from the top over a
+  // second or two (instead of the whole screen filling at once); rain turning into a storm keeps the rain already
+  // falling and the extra drops join it; and when rain stops, the drops already in the air finish falling (into the
+  // water) instead of vanishing. The first time the app opens, the rain or snow is simply there.
+  const fresh=(above)=>({x:Math.random(),y:above?-.05-Math.random()*1.1:Math.random(),v:(type==='rain'?.0075+Math.random()*.006:.0015+Math.random()*.002)*(fierce?1.55:1),r:Math.random(),d:Math.random()});
+  const prevType=lastPType, prevParts=parts||[], changing=prevType!==null && prevType!==undefined;
+  let tail=[];                                                              // drops of the rain just left, finishing their fall
+  if(type==='rain' && prevType==='rain'){
+    parts=prevParts.slice(0,N).map(p=>({...p,v:p.v/(lastFierce?1.55:1)*(fierce?1.55:1)}));
+    while(parts.length<N) parts.push(fresh(true));
+    tail=prevParts.slice(N);
+  } else {
+    parts=Array.from({length:N},()=>fresh(changing && prevType!==type));
+    if(prevType==='rain') tail=prevParts.slice();
+  }
+  const tailFierce=lastFierce, tailSlant=lastSlantSeen;
+  lastPType=type; lastFierce=fierce;
+  let last=0, ripples=[], waterA=0, numA=0, snowAge=0, drift=null, lastPy=0, lastDepth=0, cloudA=0, sunGlints=null, moonGlints=null;
   // a shake: big rings all over the water at once, more for a harder shake
   stirFn = power => {
     if(!lastDepth) return;
@@ -1804,9 +1937,9 @@ function particles(kind){
     // pyW is where that is on the page (the water layer's own coordinates, as at the top of the page); py is where
     // it is on the screen right now, for the rain falling into it.
     const numEl=document.querySelector('.bignum .temp'), rect=numEl?.getBoundingClientRect(), sy=scrollY;
-    const pyW=(rect && rect.height ? rect.bottom-2+sy : innerHeight*.45)*dpr, py=pyW-sy*dpr;
+    const pyW=(rect && rect.height ? rect.bottom-2+sy : innerHeight*.45)*dpr, py=pyW;   // the water stays put on the screen
     if(rect && rect.height){ const hz=Math.round(rect.bottom-2+scrollY)+'px';   // clouds and their reflection meet here
-      if(hz!==lastHorizon){ lastHorizon=hz; document.querySelector('.scene').style.setProperty('--horizon',hz); } }
+      if(hz!==lastHorizon){ lastHorizon=hz; document.documentElement.style.setProperty('--horizon',hz); } }
     // how strongly the water shows apart from scrolling (the layer's own fade handles that): it dips for a
     // pull-to-refresh and swells back in gently afterwards
     const target=Math.max(0,Math.min(1,pullFade));
@@ -1818,7 +1951,7 @@ function particles(kind){
     // new drops come in along the top, widened upwind so the slanted rain still covers the whole screen
     const spawnX=()=>lean>=0 ? Math.random()*(1+lean)-lean : Math.random()*(1-lean);
     // the water reaches across the whole screen, from its far edge (py, just under the number) down toward you
-    const depth=cv.height*.24, shown=Math.max(0,1-sy/260);                    // shown: roughly the layer's scroll fade
+    const depth=cv.height*.24, shown=Math.max(0,1-sy/160);                    // shown: roughly the layer's scroll fade
     const waterOn=water && pyW>0 && pyW<wcv.height && glowAlpha>.05 && sy<600;
     const lands=waterOn && shown>.15 && py>0 && py<cv.height;                  // drops land in it only while it's there to see
     lastPy=pyW; lastDepth=waterOn?depth:0;
@@ -1850,10 +1983,23 @@ function particles(kind){
       if(oldY*cv.height<ly && p.y*cv.height>=ly){
         // a ring where it lands: small out by the far edge, larger close up (perspective)
         { const near=(ly-py)/depth, s=.45+near*.95, big=Math.random()<.25;
-          ripples.push({x:p.x*cv.width,y:ly+sy*dpr,t:now,life:big?700+Math.random()*300:300+Math.random()*120,rx:(big?2.5:1.2)*s*dpr,s,big,side:Math.random()<.5?-1:1});
+          ripples.push({x:p.x*cv.width,y:ly,t:now,life:big?700+Math.random()*300:300+Math.random()*120,rx:(big?2.5:1.2)*s*dpr,s,big,side:Math.random()<.5?-1:1});
           if(ripples.length>220) ripples.splice(0,ripples.length-220); }
         p.y=-.04-Math.random()*.12; p.d=Math.random(); if(type==='rain') p.x=spawnX();   // landed: back in at the top, anywhere along it
       }
+    }
+    if(type==='rain') lastSlantSeen=slant;
+    if(tail.length){
+      ctx.strokeStyle=tailFierce?'rgba(225,238,255,.5)':'rgba(220,235,255,.38)'; ctx.lineWidth=(tailFierce?1.4:1.2)*dpr;
+      const len=(tailFierce?19:12)*dpr;
+      tail=tail.filter(p=>{
+        p.y+=p.v*step; p.x+=p.v*step*tailSlant*cv.height/cv.width;
+        const x=p.x*cv.width, y=p.y*cv.height, ly=lands?landAt(p):Infinity;
+        if(y>=ly){ const near=(ly-py)/depth, s2=.45+near*.95;
+          ripples.push({x,y:ly,t:now,life:300+Math.random()*120,rx:1.2*s2*dpr,s:s2,big:false,side:1}); return false; }
+        if(p.y>1.05) return false;
+        ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+tailSlant*len,y+len); ctx.stroke(); return true;
+      });
     }
     for(const p of parts){
       if(type==='snow') p.x+=Math.sin((p.y+p.r)*12)*.0006*step;
@@ -1893,9 +2039,21 @@ function particles(kind){
         wctx.save();wctx.globalAlpha=glowAlpha;
         // Open water: one smooth sheet across the whole screen, deepest blue at the far edge and fading toward you,
         // with a soft patch of light drifting slowly across it. No lines or bands, so it reads as one body of water.
-        const body=wctx.createLinearGradient(0,pyW-2*dpr,0,pyW+depth*1.15);
-        body.addColorStop(0,'rgba(150,200,236,0)');body.addColorStop(.04,'rgba(150,200,236,.30)');body.addColorStop(.3,'rgba(100,160,210,.18)');
-        body.addColorStop(.7,'rgba(70,125,180,.07)');body.addColorStop(1,'rgba(60,110,165,0)');
+        // By day the water is a deeper blue than the sky, darkest right at the horizon, so the line where the sky ends
+        // and the water begins reads clearly; at night the pale sheen shows up well against the dark sky as it is.
+        const body=wctx.createLinearGradient(0,pyW-2*dpr,0,pyW+depth*1.15), day=!!sunBase?.day && sunKind!=='storm';
+        // under a clouded night sky (cloud, rain, fog, storm) the water is a deep navy blue, dark like real water at night,
+        // with a faint blue sheen along the horizon
+        if(!day && sunKind!=='clear' && sunKind!=='partly'){
+          body.addColorStop(0,'rgba(70,105,150,0)');body.addColorStop(.012,'rgba(70,105,150,.42)');body.addColorStop(.08,'rgba(24,46,86,.5)');
+          body.addColorStop(.45,'rgba(14,32,66,.56)');body.addColorStop(1,'rgba(10,24,50,.42)');
+        } else if(day){
+          body.addColorStop(0,'rgba(18,72,140,0)');body.addColorStop(.012,'rgba(18,72,140,.5)');body.addColorStop(.1,'rgba(26,86,156,.4)');
+          body.addColorStop(.4,'rgba(36,102,172,.26)');body.addColorStop(.75,'rgba(46,114,184,.12)');body.addColorStop(1,'rgba(52,120,190,0)');
+        } else {
+          body.addColorStop(0,'rgba(150,200,236,0)');body.addColorStop(.04,'rgba(150,200,236,.30)');body.addColorStop(.3,'rgba(100,160,210,.18)');
+          body.addColorStop(.7,'rgba(70,125,180,.07)');body.addColorStop(1,'rgba(60,110,165,0)');
+        }
         wctx.fillStyle=body;wctx.fillRect(0,pyW-2*dpr,cv.width,depth*1.15+2*dpr);
         // texture: two layers of wavelets drifting slowly in opposite directions, so the surface shimmers
         // (a shake sloshes them back and forth and makes them stand out more for a moment)
@@ -1909,6 +2067,57 @@ function particles(kind){
         const glint=wctx.createRadialGradient(0,0,0,0,0,cv.width*.55);
         glint.addColorStop(0,'rgba(215,236,255,.13)');glint.addColorStop(.5,'rgba(200,228,255,.05)');glint.addColorStop(1,'rgba(200,228,255,0)');
         wctx.fillStyle=glint;wctx.beginPath();wctx.arc(0,0,cv.width*.55,0,Math.PI*2);wctx.fill();wctx.restore();
+        // The sun on the water, as on a real lake or sea, all the way from sunrise to sunset. A low sun makes a narrow,
+        // bright, warm-gold path running from the horizon toward you; as it climbs, the brightest patch moves down the
+        // water toward you (the reflection sits as far below the horizon as the sun is above it), spreads into a wide
+        // field of sparkles and turns white; at high noon it's a broad shimmering patch close by. A soft glow, with
+        // short bright streaks flickering on and off across it.
+        // Moonlight: when the moon is out (clear or partly cloudy nights), a much fainter silvery path straight down from
+        // it: a narrow soft glow with a few slow, dim glints, never as bright as the sun's.
+        const moonEl=starsOn?$('moon'):null, mo2=moonEl?(+moonEl.style.opacity||0):0;
+        if(mo2>.05){
+          const mr=moonEl.getBoundingClientRect(), mx=(mr.left+mr.width/2)*dpr+slosh*10*dpr, mk=mo2*glowAlpha*(sunKind==='partly'?.6:1);
+          const mcol='215,228,255', mrx=26*dpr, mry=depth*.95;
+          wctx.save(); wctx.globalCompositeOperation='lighter';
+          wctx.beginPath(); wctx.rect(0,pyW,wcv.width,depth*1.05); wctx.clip();
+          wctx.save(); wctx.translate(mx,pyW); wctx.scale(1,mry/mrx);
+          const mg=wctx.createRadialGradient(0,0,0,0,0,mrx);
+          mg.addColorStop(0,`rgba(${mcol},${(.46*mk).toFixed(3)})`);mg.addColorStop(.2,`rgba(${mcol},${(.22*mk).toFixed(3)})`);
+          mg.addColorStop(.6,`rgba(${mcol},${(.07*mk).toFixed(3)})`);mg.addColorStop(1,`rgba(${mcol},0)`);
+          wctx.fillStyle=mg; wctx.fillRect(-mrx,0,mrx*2,mrx); wctx.restore();
+          if(!moonGlints) moonGlints=Array.from({length:55},()=>({u:Math.pow(Math.random(),1.3),k:(Math.random()+Math.random()-1),p:Math.random()*6.3,v:1+Math.random()*2.5}));
+          for(const q of moonGlints){
+            const f=Math.pow(Math.max(0,Math.sin(now/1000*q.v+q.p)),5); if(f<.05) continue;
+            const y=pyW+q.u*depth*.9, half=(6+q.u*22)*dpr, x=mx+q.k*half+Math.sin(now/1600+q.p)*1.5*dpr;
+            wctx.fillStyle=`rgba(${mcol},${Math.min(1,f*mk*1.05*(1-q.u*.6)).toFixed(3)})`;
+            wctx.beginPath();wctx.ellipse(x,y,(1.2+q.u*4)*dpr,(.35+q.u*.6)*dpr,0,0,Math.PI*2);wctx.fill();
+          }
+          wctx.restore();
+        }
+        const sr=sunRef, sAlt=sr?sr.alt:-1, a=Math.max(0,Math.min(1,sAlt));
+        const sk=sr?sr.vis*(.62+.38*(1-a))*(sAlt<0?Math.max(0,1+sAlt*12):1):0;
+        if(sk>.02){
+          const sx=sr.x*dpr+slosh*12*dpr, wm=Math.min(1,sr.warm*1.2), col=[255,Math.round(246-82*wm),Math.round(222-138*wm)];
+          const cy=pyW+depth*.6*Math.min(1,a*1.25), rx=(44+34*(1-a)+120*a)*dpr, ry=depth*(1.15-.75*a), al=sk*glowAlpha;   // kept on the open water above the hourly row
+          wctx.save(); wctx.globalCompositeOperation='lighter';
+          wctx.beginPath(); wctx.rect(0,pyW,wcv.width,depth*1.05); wctx.clip();      // only on the water
+          // the glow: a round gradient stretched into an ellipse around the bright patch
+          wctx.save(); wctx.translate(sx,cy); wctx.scale(1,ry/rx);
+          const cg=wctx.createRadialGradient(0,0,0,0,0,rx);
+          cg.addColorStop(0,`rgba(${col},${Math.min(1,(.85-.4*a)*al).toFixed(3)})`);cg.addColorStop(.14,`rgba(${col},${((.48-.2*a)*al).toFixed(3)})`);
+          cg.addColorStop(.5,`rgba(${col},${((.16-.04*a)*al).toFixed(3)})`);cg.addColorStop(1,`rgba(${col},0)`);
+          wctx.fillStyle=cg; wctx.fillRect(-rx,-rx,rx*2,rx*2); wctx.restore();
+          // the glitter: streaks scattered around the patch, wider and bigger closer to you
+          if(!sunGlints) sunGlints=Array.from({length:170},()=>({g:(Math.random()+Math.random()+Math.random()-1.5)/1.5,k:(Math.random()+Math.random()+Math.random()-1.5)/1.5,p:Math.random()*6.3,v:2+Math.random()*5}));
+          for(const q of sunGlints){
+            const f=Math.pow(Math.max(0,Math.sin(now/1000*q.v+q.p)),4); if(f<.04) continue;
+            let y=cy+q.g*ry*.95; if(y<pyW) y=pyW+(pyW-y)*.6;                             // never above the horizon
+            const near=Math.min(1,(y-pyW)/depth), x=sx+q.k*rx*(.55+.5*near)+Math.sin(now/1300+q.p)*2*dpr;
+            wctx.fillStyle=`rgba(${col},${Math.min(1,f*al*1.5*(1-Math.abs(q.g)*.45)).toFixed(3)})`;
+            wctx.beginPath();wctx.ellipse(x,y,(1.6+near*6)*dpr,(.45+near*.9)*dpr,0,0,Math.PI*2);wctx.fill();
+          }
+          wctx.restore();
+        }
         // Reflect the exact live temperature styling, then let the animated water
         // layer above it add refraction and rain ripples.
         // the number's reflection is measured from its live styling, which costs a restyle: skip it while the page scrolls
@@ -3000,7 +3209,7 @@ async function openRadar(){
   rv.style.transition = 'none'; rv.style.clipPath = cardClip();
   rv.hidden = false; rv.classList.remove('parked');
   try { window.AndroidApp && window.AndroidApp.lightPage(mapLight()); } catch {}   // status-bar icons that suit the map
-  big.jumpTo({center: [place.lon, place.lat], zoom: 6.6}); placePins(); majorCityPins(); closeFind();
+  big.jumpTo({center: [place.lon, place.lat], zoom: 6.6}); placePins(); majorCityPins(); closeFind(); closeTap();
   $('rvMsg').hidden = true;
   requestAnimationFrame(() => requestAnimationFrame(() => {
     rv.style.transition = ''; rv.style.clipPath = 'inset(0px 0px 0px 0px round 0px)';
@@ -3252,7 +3461,9 @@ function placeTap(){
 }
 function closeTap(){ tapSeq++; $('rvTap').hidden = true; if (tapPin) { tapPin.remove(); tapPin = null; } }
 async function tapDetails(e){
-  if (!big || findOpen()) return;
+  // the tap that opened the radar from its card also lands on the map as it appears: only taps made once the map has
+  // finished opening count
+  if (!big || findOpen() || !$('rv').classList.contains('settled')) return;
   const {lng, lat} = e.lngLat, seq = ++tapSeq;
   const seen = new Set(), warns = (big.getLayer('warn-fill') ? big.queryRenderedFeatures(e.point, {layers: ['warn-fill']}) : [])
     .map(f => f.properties).filter(w => { const k = w.event + w.ends; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -3566,11 +3777,25 @@ function alertBanner(list){
   document.querySelector('#main .walert')?.remove();
   if (!list.length) return;
   const a = list[0], hero = document.querySelector('#main .hero'); if (!hero) return;
-  hero.insertAdjacentHTML('afterend', `<button class="walert" style="--sev:${sevOf(a)[0]}" aria-label="Weather alerts: ${esc(a.event)}">
+  hero.insertAdjacentHTML('beforeend', `<button class="walert" style="--sev:${sevOf(a)[0]}" aria-label="Weather alerts: ${esc(a.event)}">
     <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M10.3 3.9 1.8 18.6A2 2 0 0 0 3.5 21.6h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM11 9h2v6h-2zm0 8h2v2h-2z"/></svg>
-    <span class="ev">${esc(a.event)}</span>${list.length > 1 ? `<span class="more">+${list.length - 1} more</span>` : ''}
+    <span class="ev">${esc(a.event)}</span>${list.length > 1 ? `<span class="more" aria-label="and ${list.length - 1} more">+${list.length - 1}</span>` : ''}
     <svg class="go" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>`);
+  placeAlert();
 }
+// on the open water below the number's reflection: centred between where the reflection fades out (about 3/4 of
+// the number's height under its foot) and the top of the hourly row, and never closer than 6 px to that row
+function placeAlert(){
+  const b = document.querySelector('#main .walert'), hero = b?.parentElement, num = document.querySelector('.bignum .temp'), hr = document.querySelector('#main .hourly');
+  if (!b || !num || !hr) return;
+  const n = num.getBoundingClientRect(), top = hero.getBoundingClientRect().top, row = hr.getBoundingClientRect().top, half = b.offsetHeight / 2;
+  const reflEnd = n.bottom + n.height * .78;
+  const mid = Math.min((reflEnd + row) / 2, row - 6 - half);
+  b.style.setProperty('--at', Math.round(Math.max(reflEnd + half, mid) - top) + 'px');
+}
+addEventListener('resize', () => requestAnimationFrame(placeAlert));
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname))           // localhost only: preview the banner with a made-up warning
+  window.__alertTest = (event = 'Severe Thunderstorm Warning', n = 2) => alertBanner(Array.from({length: n}, (_, i) => ({id: 't' + i, event: i ? 'Flood Watch' : event, severity: 'Severe'})));
 async function showAlerts(){
   if (!place) return;
   const p = place, k = placeKey(p);

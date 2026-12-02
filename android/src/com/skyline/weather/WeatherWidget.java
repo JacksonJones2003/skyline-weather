@@ -448,7 +448,7 @@ public class WeatherWidget extends AppWidgetProvider {
         int w = 900, h = 440, bw = Math.round(w * sc), bh = Math.round(h * sc);
         int[] fx = ids(c, "fx", FX_N);
         Bitmap[] groups = rays ? rayGroups(w, h, sunF, k.equals("clear") ? 1f : .5f, warm, sc) : null;
-        Bitmap mist = fog ? mistLayer(w, h, sc) : null;
+        Bitmap[] mist = fog ? mistBands(w, h, sc) : null;
         Bitmap clouds = stars ? cloudLayer(k, false) : null;
         float cloudA = k.equals("clear") ? 72 / 255f : k.equals("partly") ? 165 / 255f : 150 / 255f;
         Paint bp = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -480,10 +480,11 @@ public class WeatherWidget extends AppWidgetProvider {
             if (glow) drawGlow(cv, w, h, ph);
             if (stars || falling || glow) cv.restore();
             if (mist != null) {
-                int bandH = mist.getHeight() / 3;
-                for (int m = 0; m < 3; m++) {
+                // each band drifts to and fro on its own, out of step with the others; a band is a whole picture
+                // wider than the widget, so it never splits or shows an edge as it moves
+                for (int m = 0; m < mist.length; m++) {
                     float dx = 26 * sc * (float) Math.sin(ph + m * 2.1);
-                    cv.drawBitmap(mist, new Rect(0, m * bandH, mist.getWidth(), (m + 1) * bandH), new RectF(dx, m * bandH, dx + mist.getWidth(), (m + 1) * bandH), bp);
+                    cv.drawBitmap(mist[m], -MIST_PAD * w * sc + dx, 0, bp);
                 }
             }
             frames[u] = b;
@@ -533,21 +534,28 @@ public class WeatherWidget extends AppWidgetProvider {
         }
         return out;
     }
-    static Bitmap mistLayer(int w, int h, float sc) {
-        // three bands stacked in one bitmap (top, middle, low); each is moved on its own per frame
-        Bitmap b = Bitmap.createBitmap(Math.round(w * sc), Math.round(h * sc), Bitmap.Config.ALPHA_8);
-        Canvas cv = new Canvas(b); cv.scale(sc, sc);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setMaskFilter(new BlurMaskFilter(36 * sc * 2.2f, BlurMaskFilter.Blur.NORMAL));
+    // Fog: three soft bands of mist (high, middle, low), each in its own full-height bitmap so it can drift as one
+    // piece. Before, the three were packed into one bitmap and cut into thirds to move them, but the bands (and their
+    // blur) crossed the cut lines, so the mist tore into strips with hard seams; and sliding it uncovered a hard edge.
+    static final float MIST_PAD = .15f;                           // extra width each side, in widget widths
+    static Bitmap[] mistBands(int w, int h, float sc) {
         float[][] bands = {{.3f, .14f, .2f}, {.55f, .2f, .26f}, {.82f, .24f, .32f}};
-        for (float[] bd : bands) {
+        Bitmap[] out = new Bitmap[bands.length];
+        int bw = Math.round(w * (1 + 2 * MIST_PAD) * sc), bh = Math.round(h * sc);
+        for (int i = 0; i < bands.length; i++) {
+            float[] bd = bands[i];
+            Bitmap b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ALPHA_8);
+            Canvas cv = new Canvas(b); cv.scale(sc, sc); cv.translate(MIST_PAD * w, 0);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setMaskFilter(new BlurMaskFilter(36 * sc * 2.2f, BlurMaskFilter.Blur.NORMAL));
             p.setColor(alpha(0xFFFFFFFF, bd[2]));
-            for (int s2 = 0; s2 < 3; s2++) {
-                float cx = w * (.15f + s2 * .35f);
+            for (int s2 = 0; s2 < 4; s2++) {                    // overlapping puffs across the whole width and past both sides
+                float cx = w * (-.05f + s2 * .37f);
                 cv.drawOval(cx - w * .3f, h * (bd[0] - bd[1] / 2), cx + w * .3f, h * (bd[0] + bd[1] / 2), p);
             }
+            out[i] = b;
         }
-        return b;
+        return out;
     }
     // the brighter stars twinkle on their own rhythm, dimmed wherever cloud passes in front of them
     static void drawTwinkles(Canvas cv, int w, int h, Bitmap clouds, float cloudA, float vis, double ph) {
@@ -720,11 +728,13 @@ public class WeatherWidget extends AppWidgetProvider {
 
     // ---------- icons ----------
     static Path cloud(float cx, float cy, float s) {
-        Path a = new Path();
-        a.addCircle(cx - s * .2f, cy + s * .02f, s * .19f, Path.Direction.CW);
-        Path b = new Path(); b.addCircle(cx + s * .04f, cy - s * .08f, s * .27f, Path.Direction.CW);
-        Path c = new Path(); c.addCircle(cx + s * .27f, cy + s * .05f, s * .17f, Path.Direction.CW);
-        Path base = new Path(); base.addRoundRect(cx - s * .39f, cy + s * .02f, cx + s * .44f, cy + s * .22f, s * .1f, s * .1f, Path.Direction.CW);
+        // the same outline as the app's cloud icon (one piece, one gradient): a small puff on the left, a big dome and a
+        // puff on the right over a gently rounded base. Units of s / 64, matching the app's 64-unit icon.
+        float u = s / 64f;
+        Path a = new Path(); a.addCircle(cx - 16.75f * u, cy + 3.55f * u, 10.5f * u, Path.Direction.CW);
+        Path b = new Path(); b.addCircle(cx - 1.73f * u, cy - 4.3f * u, 16f * u, Path.Direction.CW);
+        Path c = new Path(); c.addCircle(cx + 16.1f * u, cy + .9f * u, 12.5f * u, Path.Direction.CW);
+        Path base = new Path(); base.addRect(cx - 16.75f * u, cy - 4.3f * u, cx + 16.1f * u, cy + 13.6f * u, Path.Direction.CW);
         a.op(b, Path.Op.UNION); a.op(c, Path.Op.UNION); a.op(base, Path.Op.UNION);
         return a;
     }
@@ -805,12 +815,16 @@ public class WeatherWidget extends AppWidgetProvider {
                 return;
             }
             default: { // storm
-                cloudFill(cv, cx, cy - s * .12f, s, 0xFFC7D1DE, 0xFF8494AB);
+                // a big bold bolt striking down out of the cloud, so the lightning reads even at icon size
+                cloudFill(cv, cx, cy - s * .17f, s * .94f, 0xFFC7D1DE, 0xFF8494AB);
                 Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
                 Path b = new Path();
-                b.moveTo(cx + s * .05f, cy + s * .06f); b.lineTo(cx - s * .12f, cy + s * .29f); b.lineTo(cx, cy + s * .29f);
-                b.lineTo(cx - s * .06f, cy + s * .5f); b.lineTo(cx + s * .15f, cy + s * .22f); b.lineTo(cx + s * .03f, cy + s * .22f); b.close();
-                p.setShader(new LinearGradient(0, cy, 0, cy + s * .5f, 0xFFFFE066, 0xFFFFA41B, Shader.TileMode.CLAMP));
+                b.moveTo(cx + s * .08f, cy - s * .11f); b.lineTo(cx - s * .2f, cy + s * .23f); b.lineTo(cx - s * .03f, cy + s * .23f);
+                b.lineTo(cx - s * .12f, cy + s * .48f); b.lineTo(cx + s * .22f, cy + s * .09f); b.lineTo(cx + s * .05f, cy + s * .09f);
+                b.lineTo(cx + s * .14f, cy - s * .11f); b.close();
+                p.setShader(new LinearGradient(0, cy - s * .11f, 0, cy + s * .48f, 0xFFFFE066, 0xFFFFA41B, Shader.TileMode.CLAMP));
+                cv.drawPath(b, p);
+                p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1, s * .015f)); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(0x598A5A00);
                 cv.drawPath(b, p);
             }
         }
