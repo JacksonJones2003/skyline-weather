@@ -4104,18 +4104,18 @@ function goTo(i, dir = 0){
     if (!c || Date.now() - c._at > 10 * 60 * 1000) load();
     window.scrollTo(0, 0);
   };
+  // Swap straight away and slide the new city in. Fading the whole forecast out first left the screen blank
+  // for a moment while the city changed, which read as a flash; from the city list the picker's own close
+  // transition covers the change.
   const m = $('main');
-  if (!dir || matchMedia('(prefers-reduced-motion: reduce)').matches) { swap(); return; }
-  m.style.transition = 'transform .2s ease-in, opacity .2s ease-in';
-  m.style.transform = `translateX(${-dir * 48}px)`; m.style.opacity = 0;
-  setTimeout(() => {
-    swap();
-    m.style.transition = 'none'; m.style.transform = `translateX(${dir * 48}px)`;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      m.style.transition = 'transform .32s cubic-bezier(.2,.8,.2,1), opacity .32s';
-      m.style.transform = ''; m.style.opacity = 1;
-    }));
-  }, 200);
+  m.style.transition = 'none'; m.style.transform = ''; m.style.opacity = '';
+  swap();
+  if (!dir || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  m.style.transform = `translateX(${dir * 48}px)`;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    m.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1)';
+    m.style.transform = '';
+  }));
 }
 function updateDock(){
   $('dock').hidden = !places.length;
