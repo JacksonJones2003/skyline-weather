@@ -450,11 +450,7 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
 .anim.in .ln{stroke-dashoffset:0}
 .anim .big,.anim .w{opacity:0;transform:translateY(6px);transition:opacity .6s .35s,transform .6s .35s}
 .anim.in .big,.anim.in .w{opacity:1;transform:none}
-/* opening: the forecast eases up out of the sky */
-/* the hourly row is left out of the opening rise: promoting that section briefly and then releasing its layer made
-   the phone drop the row's icon/label underlay for a frame as the animation ended. */
-.opening .hero,.opening .chip{animation:riseIn .9s cubic-bezier(.2,.8,.2,1) backwards}
-.opening .daily,.opening .grid{animation:riseIn .9s cubic-bezier(.2,.8,.2,1) .22s backwards}
+/* no opening rise: promoting these sections briefly made the phone drop/re-tile the sky and hourly layers */
 @keyframes riseIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.anim *,.opening *{transition:none!important;animation:none!important}}
 .gauge{display:block;width:100%;max-width:118px;height:auto;overflow:visible}
@@ -980,6 +976,16 @@ input{-webkit-user-select:text;user-select:text}
 .msg{color:var(--ink-soft);padding:6px 2px;font-size:.92rem}
 
 
+/* The Vivo WebView splits the big sky layers into tiles that flicker when JS steps them or when they fade.
+   Keep the other sky changes instant/static, but let the photo clouds drift as one compositor-driven layer. */
+.rays{display:none!important}
+#sunwash,#suntint{display:none!important}
+#clouds,#cloudstrip,#stars,.moon,.glow,.halo{transition:none!important}
+:root{transition:none!important}
+@keyframes cloudDrift{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--cloud-shift,-100vw),0,0)}}
+#cloudstrip,#mirrorstrip{animation:cloudDrift var(--cloud-dur,75s) linear infinite;will-change:transform!important}
+.scrolling #cloudstrip,.scrolling #mirrorstrip{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){#cloudstrip,#mirrorstrip{animation:none!important}}
 </style>
 </head>
 <body>
@@ -1309,6 +1315,11 @@ async function load(){
     }
     if (place !== p0) return;            // moved on to another city meanwhile
     await warmMenu();                     // finish the glass set-up before the first hourly row is drawn
+    if (place !== p0) return false;
+    const cc0 = j.current, [, kk0] = cond(cc0.weather_code);
+    const bare0 = cc0.weather_code === 0 || kk0 === 'clear' && cc0.cloud_cover != null && cc0.cloud_cover <= 5;
+    try { await preloadClouds(kk0, bare0); } catch {}
+    if (place !== p0) return false;
     data = j; render();
     aqLoad(j, p0);
     return true;
@@ -1396,7 +1407,6 @@ function sunTick(){
   $('suntint').style.background = st.up ? 'rgb(255,150,150)' : 'rgb(230,130,190)';
   $('suntint').style.opacity = D * .12;
   // clouds lit pink from below by the low sun
-  $('cloudstrip').style.filter = D > .02 ? `sepia(${.75 * D}) hue-rotate(${-82 * D}deg) saturate(${1 + 1.8 * D}) brightness(${1 - .04 * D})` : '';
   // panels: lit from the sun's side, warmer near the events
   const ang = 135 + 90 * fc, w = st.up ? st.warm : st.twi * .6;
   R.setProperty('--sun-ang', ang + 'deg');
@@ -1456,7 +1466,7 @@ function scene(kind, day, bare = false){
 // Only the two tiles currently on screen are shown; the next one is fetched ahead of time.
 const CLOUD_SET = {clear:'light', partly:'light', cloud:'medium', fog:'heavy', rain:'heavy', snow:'heavy', storm:'storm'};
 const STRIP_TILES = 8, SECONDS_PER_SCREEN = 75;   // 40% slower than the first 45 s; the sky repeats every 10 minutes
-let cloudSet = null, cloudLoop = 0;
+let cloudSet = null, cloudLoop = 0, preloadedCloudSet = null;
 const tileSrc = k => `clouds-${cloudSet}-${((k % STRIP_TILES) + STRIP_TILES) % STRIP_TILES}.webp`;
 let cloudsBare = false;
 function drawClouds(kind, day, bare = false){
@@ -1468,24 +1478,15 @@ function drawClouds(kind, day, bare = false){
   box.classList.toggle('wet', wet);
   if (!wet) $('cloudmirror').style.opacity = 0;
   if (set !== cloudSet) {
-    const strip = $('cloudstrip'), shown = cloudSet && strip.children.length && getComputedStyle(box).opacity !== '0';
-    if (shown && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // a weather change: keep a copy of the old clouds where they are and fade it out while the new ones fade in
-      box.querySelectorAll('.cloudghost').forEach(g => g.remove());
-      const ghost = strip.cloneNode(true); ghost.removeAttribute('id'); ghost.className = 'cloudghost';
-      ghost.style.transform = strip.style.transform; ghost.style.filter = strip.style.filter; ghost.style.opacity = strip.style.opacity || 1;
-      strip.after(ghost);
-      requestAnimationFrame(() => requestAnimationFrame(() => { ghost.style.opacity = 0; }));
-      setTimeout(() => ghost.remove(), 1800);
-      strip.style.transition = 'none'; strip.style.opacity = 0; void strip.offsetWidth; strip.style.transition = '';
-      cloudSet = set;
-      const first = new Image(); first.onload = () => { strip.style.opacity = ''; if (!cloudsBare) box.style.opacity = 1; }; first.src = tileSrc(0);
+    cloudSet = set;
+    if (preloadedCloudSet === set) {
+      preloadedCloudSet = null;
+      box.style.opacity = bare ? 0 : 1;          // the tiles are already in the image cache
     } else {
-      cloudSet = set;
       box.style.opacity = 0;
       const first = new Image(); first.onload = () => { if (!cloudsBare) box.style.opacity = 1; }; first.src = tileSrc(0);
     }
-  } else box.style.opacity = bare ? 0 : 1;      // the clouds fade away for a cloudless sky, and back when they return
+  } else box.style.opacity = bare ? 0 : 1;      // the clouds disappear for a cloudless sky, and return when they come back
   if (bare) box.style.opacity = 0;
   document.querySelector('.scene').classList.toggle('cband', kind !== 'rain' && kind !== 'storm');
   // at night the band glows a soft blue-grey against the dark sky, like moonlit cloud, rather than going near-black
@@ -1496,6 +1497,35 @@ function drawClouds(kind, day, bare = false){
 }
 let shownTile = null;
 const TILE_MAX = 420;                                        // widest a tile is shown (CSS px); wider screens get more tiles
+
+// Load the visible cloud tiles once before the first forecast is drawn. The cloud layer then appears together with
+// the content, instead of popping/retiling into the sky a moment later. Images are cached per URL.
+const cloudPreloadCache = new Map();
+function cloudTileCount(){
+  const dpr = devicePixelRatio || 1;
+  const tw = Math.round(Math.min(innerWidth, TILE_MAX) * dpr) / dpr;
+  return Math.max(1, Math.ceil(innerWidth / tw) + 1);
+}
+function preloadClouds(kind, bare){
+  if (bare) return Promise.resolve();
+  const set = CLOUD_SET[kind] || 'light';
+  const jobs = [];
+  for (let k=0;k<cloudTileCount();k++){
+    const u = `clouds-${set}-${((k % STRIP_TILES) + STRIP_TILES) % STRIP_TILES}.webp`;
+    let p = cloudPreloadCache.get(u);
+    if (!p) {
+      p = new Promise(res => {
+        const im = new Image();
+        im.onload = () => { if (im.decode) im.decode().then(res, res); else res(); };
+        im.onerror = res;
+        im.src = u;
+      });
+      cloudPreloadCache.set(u,p);
+    }
+    jobs.push(p);
+  }
+  return Promise.all(jobs).then(() => { preloadedCloudSet = set; });
+}
 // The clouds drift about 5 px a second, so they're moved only when they're due to shift by one screen pixel
 // (10-15 times a second) instead of on every display frame (up to 120). Each move makes the frosted panels
 // re-blur, so fewer moves is less work for the phone, with exactly the same motion.
@@ -1510,41 +1540,53 @@ function cloudTarget(){
   return east > 0 ? -mag : mag;
 }
 const nextCloud = ms => { cloudLoop = setTimeout(() => { cloudLoop = requestAnimationFrame(moveClouds); }, ms); };
+let cloudK = 0, cloudCount = 0;
+function paintCloudTiles(){
+  if (!cloudSet || !cloudCount) return;
+  const strip = $('cloudstrip'), mirror = $('mirrorstrip');
+  [...strip.children, ...mirror.children].forEach((im, j) => { j %= cloudCount; im.src = tileSrc(cloudK + j); });
+  new Image().src = tileSrc(cloudK + cloudCount);            // warm the tile that will enter next
+}
 function moveClouds(){
   cloudLoop = 0;
-  if (document.hidden) { cloudLast = 0; return; }           // picked up again when the app comes back (visibilitychange)
-  // Tiles sit side by side on one layer, joined exactly on screen-pixel boundaries, and the layer moves
-  // in whole screen pixels. Moving separate images by fractions of a pixel left a faint line at each join.
-  const strip = $('cloudstrip'), dpr = devicePixelRatio || 1;
+  if (document.hidden) return;
+  const strip = $('cloudstrip'), mirror = $('mirrorstrip'), dpr = devicePixelRatio || 1;
   const tw = Math.round(Math.min(innerWidth, TILE_MAX) * dpr) / dpr;
   const count = Math.ceil(innerWidth / tw) + 1;
   while (strip.children.length < count) strip.appendChild(Object.assign(document.createElement('img'), {alt: ''}));
   while (strip.children.length > count) strip.lastChild.remove();
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (scrolling && shownTile) { cloudLast = 0; if (!still) nextCloud(200); return; }   // held still while the page scrolls
-  // The clouds ride the wind: they drift the way it blows across the screen (east to the right, west to the left),
-  // faster in a stronger wind. Position is kept in screen widths, so a resize or a fold doesn't make them jump.
-  const now = Date.now();
-  if (cloudPos == null) cloudPos = ((now - skyPausedTotal) / 1000) / SECONDS_PER_SCREEN;   // first run: carry on from the clock
-  cloudRate += (cloudTarget() - cloudRate) * (cloudLast ? Math.min(1, (now - cloudLast) / 4000) : 1);   // eases over a few seconds
-  if (!still && cloudLast) cloudPos += Math.min(5, (now - cloudLast) / 1000) * cloudRate / SECONDS_PER_SCREEN;
-  cloudLast = now;
-  const L = tw * STRIP_TILES, offset = ((cloudPos * tw) % L + L) % L;
-  const k = Math.floor(offset / tw), frac = offset - k * tw;
-  const key = cloudSet + k + '|' + count + '|' + tw;
+  while (mirror.children.length < count) mirror.appendChild(Object.assign(document.createElement('img'), {alt: ''}));
+  while (mirror.children.length > count) mirror.lastChild.remove();
+  const key = cloudSet + '|' + count + '|' + tw + '|' + innerWidth;
   if (key !== shownTile) {
     shownTile = key;
-    const mirror = $('mirrorstrip');
-    while (mirror.children.length < count) mirror.appendChild(Object.assign(document.createElement('img'), {alt: ''}));
-    while (mirror.children.length > count) mirror.lastChild.remove();
-    [...strip.children, ...mirror.children].forEach((im, j) => { j %= count; im.style.width = tw + 'px'; im.style.left = (j * tw) + 'px'; im.src = tileSrc(k + j); });
-    new Image().src = tileSrc(k + count);                    // warm up the next tile
+    cloudCount = count;
+    cloudK = 0;
+    [...strip.children, ...mirror.children].forEach((im, j) => { j %= count; im.style.width = tw + 'px'; im.style.left = (j * tw) + 'px'; });
+    const dur = Math.max(1, SECONDS_PER_SCREEN * tw / innerWidth);
+    for (const el of [strip, mirror]) {
+      el.style.setProperty('--cloud-shift', -tw + 'px');
+      el.style.setProperty('--cloud-dur', dur.toFixed(2) + 's');
+      el.style.animation = 'none';
+    }
+    void strip.offsetWidth;
+    for (const el of [strip, mirror]) el.style.animation = '';
+    paintCloudTiles();
   }
-  const tx = `translate3d(${-Math.round(frac * dpr) / dpr}px,0,0)`;
-  if (tx !== lastCloudX) { lastCloudX = tx; strip.style.transform = $('mirrorstrip').style.transform = tx; }
-  if (!still) nextCloud(Math.max(40, 1000 / dpr / (tw / SECONDS_PER_SCREEN * Math.max(.2, Math.abs(cloudRate)))));
 }
+function advanceClouds(){
+  if (!cloudSet || !cloudCount) return;
+  cloudK++;
+  paintCloudTiles();
+}
+$('cloudstrip').addEventListener('animationiteration', advanceClouds);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && cloudSet && !cloudLoop) cloudLoop = requestAnimationFrame(moveClouds); });
+let cloudResize = 0;
+window.addEventListener('resize', () => {
+  if (!cloudSet) return;
+  clearTimeout(cloudResize);
+  cloudResize = setTimeout(() => { if (!cloudLoop) cloudLoop = requestAnimationFrame(moveClouds); }, 120);
+});
 
 // ---- the moon's real phase ----
 // Low-precision lunar theory (Meeus, ch. 48): good to well under a day, plenty for drawing the shape.
@@ -5013,7 +5055,16 @@ window.__followLocation = () => {
       const lat = pos.coords.latitude, lon = pos.coords.longitude;
       const home = places.find(p => p.home);
       if (home && distM(home, {lat, lon}) < MOVE_METERS) return;
-      addPlace({ name: await reverseName(lat, lon), lat, lon, home: true });
+      const name = await reverseName(lat, lon);
+      // If another city is on screen, keep the view there and only move the home place quietly. Switching the
+      // visible city on every launch made the whole forecast (and the sky behind it) change on its own.
+      if (places[idx] && !places[idx].home) {
+        if (home) { home.name = name; home.lat = lat; home.lon = lon; }
+        else { places.unshift({ name, lat, lon, home: true }); if (idx >= 0) idx++; }
+        saveCities(); updateDock();
+        return;
+      }
+      addPlace({ name, lat, lon, home: true });
     } finally { done(); }
   }, done, {timeout:30000, maximumAge:600000});
   return 1;
