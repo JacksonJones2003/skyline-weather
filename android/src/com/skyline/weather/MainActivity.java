@@ -104,12 +104,10 @@ public class MainActivity extends Activity {
     }
     @Override protected void onPause() { resumed = false; super.onPause(); }
 
-    /** Runs the page's "use my current location" flow so the home place follows the phone. */
+    /** Quietly re-checks the phone's location; the page only moves the home place when the phone has moved ~1.5 km. */
     private void followLocation() {
         if (web == null) return;
-        web.evaluateJavascript(
-                "(function(){var b=document.getElementById('useLoc');"
-                + "if(!b)return 0;b.click();return 1})()", null);
+        web.evaluateJavascript("window.__followLocation?window.__followLocation():0", null);
     }
 
     // a weather alert notification that opened the app: the page shows that alert (takeAlertId / __openAlert)
@@ -230,11 +228,9 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageFinished(WebView v, String url) {
                 pushStatusBar(); pushDark();
-                // Follow the phone: run the page's own "use my current location" flow, which
-                // makes the current city the home place (and therefore the widget's place).
-                v.evaluateJavascript(
-                        "(function(){var b=document.getElementById('useLoc');" 
-                        + "if(!b)return 0;b.click();return 1})()", null);
+                // Follow the phone: quietly re-check the location so the home place stays current, without
+                // reloading the forecast when it has not actually moved (see __followLocation in the page).
+                v.evaluateJavascript("window.__followLocation?window.__followLocation():0", null);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
