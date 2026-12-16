@@ -55,9 +55,9 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 .halo{position:absolute;left:38%;top:-6vh;width:62vw;height:62vw;max-width:460px;max-height:460px;transform:translate(-50%,calc(-50% + .2 * min(120vw,900px)));border-radius:50%;
   box-shadow:0 0 0 2px rgba(255,220,180,.10), inset 0 0 40px rgba(255,200,170,.12);opacity:0;transition:opacity 1s}
 /* sunlight that follows the real sun: a warm wash along the horizon at sunrise/sunset, rose-violet dusk after */
-.sunwash{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 2s,background 2s}
-.suntint{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:0;transition:opacity 2s,background 2s}
-.glow,.halo{transition:opacity 1s,left 2s,top 2s,filter 2s}
+.sunwash{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 1.8s}
+.suntint{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:0;transition:opacity 1.8s}
+.glow,.halo{transition:opacity 1s}
 /* glass panels catch the light from the sun's side, warmer near sunrise and sunset */
 .tile,.daily,.nowcast,.radar,.sun,.chip{background-image:linear-gradient(var(--sun-ang,180deg),rgba(255,var(--sun-g,244),var(--sun-b,226),var(--sun-a,.06)),rgba(255,255,255,0) 58%)}
 .flare{position:absolute;border-radius:50%;background:rgba(255,255,255,.08);filter:blur(1px);opacity:0}
@@ -107,7 +107,7 @@ canvas#water{position:absolute;left:0;top:0;width:100%;height:100%}
 #mirrorstrip{position:absolute;top:0;left:0;width:300vw;height:100vh;will-change:transform}
 #mirrorstrip img{position:absolute;top:0;height:auto;max-width:none}
 @keyframes cloudsAway{to{transform:translate3d(0,-600px,0)}}
-#cloudstrip{position:absolute;top:0;left:0;will-change:transform;transition:filter 2s,opacity 1.5s}
+#cloudstrip{position:absolute;top:0;left:0;will-change:transform;transition:opacity 1.5s}
 #cloudstrip img{position:absolute;top:0;height:auto;max-width:none}
 @keyframes drift{from{transform:translateX(0)}to{transform:translateX(-50vw)}}
 canvas#fx{position:absolute;inset:0;width:100%;height:100%}
@@ -157,7 +157,7 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
 .rays{position:absolute;left:38%;top:-6vh;width:170vmax;height:170vmax;translate:-50% calc(-50% + .2 * min(120vw,900px));pointer-events:none;
   background:repeating-conic-gradient(from 0deg,rgba(255,250,232,.075) 0 3deg,rgba(255,250,232,0) 5deg 12deg,rgba(255,250,232,.04) 14deg 15deg,rgba(255,250,232,0) 17deg 24deg);
   -webkit-mask:radial-gradient(circle,#000 0,rgba(0,0,0,.5) 18%,transparent 45%);mask:radial-gradient(circle,#000 0,rgba(0,0,0,.5) 18%,transparent 45%);
-  animation:rays 150s steps(1500) infinite;   /* 0.24° ten times a second: looks the same, a tenth of the redraws */transition:opacity 2s,left 2s,top 2s;opacity:0}
+  animation:rays 150s steps(1500) infinite;   /* 0.24° ten times a second: looks the same, a tenth of the redraws */transition:opacity 1s;opacity:0}
 @keyframes rays{to{rotate:360deg}}
 /* while the page scrolls, the sky's own motion pauses (see setScrolling) */
 .scrolling .rays,.scrolling #stars canvas,.scrolling .water-reflection{animation-play-state:paused}
@@ -303,6 +303,7 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
 .hcol.sel .hx .lab{opacity:1}
 .hx.w svg{filter:drop-shadow(0 1px 2px rgba(0,30,80,.35))}
 .hcol.sel .hx.w svg{animation:pinwheel var(--spin,4s) linear infinite}
+.hourly.lean .hx.w svg{animation:none}   /* folded and invisible: don't keep an animated layer in the selected hour */
 @keyframes pinwheel{to{rotate:360deg}}
 .hx.uv .lab{color:#c9b6ff}
 .hx.uv svg{width:26px;height:22px}
@@ -450,9 +451,9 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
 .anim .big,.anim .w{opacity:0;transform:translateY(6px);transition:opacity .6s .35s,transform .6s .35s}
 .anim.in .big,.anim.in .w{opacity:1;transform:none}
 /* opening: the forecast eases up out of the sky */
-.opening .hero,.opening .hourly,.opening .chip{animation:riseIn .9s cubic-bezier(.2,.8,.2,1) both}
+.opening .hero,.opening .hourly,.opening .chip{animation:riseIn .9s cubic-bezier(.2,.8,.2,1) backwards}
 .opening .hourly{animation-delay:.12s}
-.opening .daily,.opening .grid{animation:riseIn .9s cubic-bezier(.2,.8,.2,1) .22s both}
+.opening .daily,.opening .grid{animation:riseIn .9s cubic-bezier(.2,.8,.2,1) .22s backwards}
 @keyframes riseIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.anim *,.opening *{transition:none!important;animation:none!important}}
 .gauge{display:block;width:100%;max-width:118px;height:auto;overflow:visible}
@@ -1306,6 +1307,7 @@ async function load(){
       } catch {}
     }
     if (place !== p0) return;            // moved on to another city meanwhile
+    await warmMenu();                     // finish the glass set-up before the first hourly row is drawn
     data = j; render();
     aqLoad(j, p0);
     return true;
@@ -2661,7 +2663,9 @@ function wireSlider(){
     const i = Math.round(pos);
     if (i === cur) return; cur = i;
     kt.textContent = Math.round(T(items[i].t));
-    hl.style.transform = `translateX(${lefts[i]}px)`; hl.style.width = widths[i] + 'px';
+    const tx = `translateX(${lefts[i]}px)`, ww = widths[i] + 'px';
+    if (hl.style.transform !== tx) hl.style.transform = tx;
+    if (hl.style.width !== ww) hl.style.width = ww;
     cols.forEach((c, k) => c.classList.toggle('sel', k === i));
   };
   // Where the phone can drive animations from a scroll position (Chrome 115+), the bead, its level line and the label
@@ -2873,13 +2877,18 @@ function hourly(){
     ${labels}
     <div class="hknob" style="transform:translate3d(${pts[0][0]}px,${nowY.toFixed(1)}px,0)"><i class="kl" style="height:${H}px"></i><b class="kt">${Math.round(T(items[0].t))}</b></div>
   </div>`;
-  const cols=items.map(x=>{
-    if (x.half) return `<div class="hcol half" style="width:${HALF}px"><span class="hd"></span><div class="pp"></div><div class="hx"></div><div class="hx"></div><div class="t">${clock(x.time)}</div></div>`;
+  // The first hour is the selected one when the row is created (it starts scrolled to the left), so it is generated
+  // selected. Adding the class afterwards made the selected column's colour/label transitions and the band's
+  // transform transition start just after the first paint, and the phone dropped that column for a frame as they
+  // ran. Same for the band: start it already at its resting transform.
+  const cols=items.map((x,i)=>{
+    const sel = i === 0 ? ' sel' : '';
+    if (x.half) return `<div class="hcol half${sel}" style="width:${HALF}px"><span class="hd"></span><div class="pp"></div><div class="hx"></div><div class="hx"></div><div class="t">${clock(x.time)}</div></div>`;
     const ic = x.sun ? sunsetIcon(x.sun==='rise') : icon(cond(x.code)[1], x.day);
     const lbl = x.now ? 'Now' : x.sun ? clock(x.time) : ampm(x.time);
-    return `<div class="hcol${x.now?' now':''}" style="width:${C}px">${ic}<div class="pp">${!x.sun&&x.pp>=20?x.pp+'%':''}</div>${hourExtras(x)}<div class="t">${lbl}</div></div>`;
+    return `<div class="hcol${x.now?' now':''}${sel}" style="width:${C}px">${ic}<div class="pp">${!x.sun&&x.pp>=20?x.pp+'%':''}</div>${hourExtras(x)}<div class="t">${lbl}</div></div>`;
   }).join('');
-  return `<section class="hourly${hourExtrasOn ? '' : ' lean'}"><div class="hscroll"><div class="hinner" style="width:${W}px"><div class="hl" style="width:${widths[0]}px"></div>${svg}<div class="hrow">${cols}</div></div></div>
+  return `<section class="hourly${hourExtrasOn ? '' : ' lean'}"><div class="hscroll"><div class="hinner" style="width:${W}px"><div class="hl" style="width:${widths[0]}px;transform:translateX(${lefts[0]}px)"></div>${svg}<div class="hrow">${cols}</div></div></div>
     <button class="hxt" aria-expanded="${hourExtrasOn}" aria-label="${hourExtrasOn ? 'Hide' : 'Show'} wind and UV"><i></i><i></i></button></section>`;
 }
 
@@ -4009,7 +4018,10 @@ let opened = false;
 let bigWarm = 0;
 const visIO = new IntersectionObserver(es => es.forEach(e => {
   e.target.classList.toggle('off', !e.isIntersecting);
-  if (e.isIntersecting && e.target.id === 'radarCard' && !bigWarm) bigWarm = setTimeout(() => { try { ensureBig(); } catch {} }, 800);
+  if (e.isIntersecting && e.target.id === 'radarCard') {
+    miniRadar();                                        // the preview map is only built near the screen
+    if (!bigWarm) bigWarm = setTimeout(() => { try { ensureBig(); } catch {} }, 800);
+  }
 }), {rootMargin: '200px 0px'});
 function watchVisibility(){
   visIO.disconnect();
@@ -4017,6 +4029,8 @@ function watchVisibility(){
 }
 function render(){
   if(!data) return;
+  const wasOpened = opened;
+  if (wasOpened) $('main').classList.remove('opening');
   const c=data.current,d=data.daily,h=data.hourly;
   const [label0,kind]=cond(c.weather_code), day=!!c.is_day;
   // a cloudless sky: weather code 0, or clear with almost no cloud cover. It reads "Clear and sunny" and no clouds are drawn.
@@ -4069,13 +4083,12 @@ function render(){
     </section>
     ${sunPanel(d, c)}
     <div class="foot">Updated ${data._at.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} · Forecast data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a></div>`);
-  if (!opened) { opened = true; $('main').classList.add('opening'); setTimeout(() => $('main').classList.remove('opening'), 1400); }
+  if (!opened) { opened = true; $('main').classList.add('opening'); }
   armGauges();
   heroGlow();
   showAlerts();
   watchVisibility();
   wireSlider();
-  miniRadar();
   aqTile();                                              // the air-quality tile, once its data has come in
 }
 
@@ -4387,18 +4400,35 @@ function morph(g, closing){
   if (bounce) menuAnim.push(bounce);
   return menuAnim[0].finished.catch(() => {});
 }
-// play the opening once, invisibly, shortly after start-up so the phone sets up the glass before the first real tap
-setTimeout(() => {
-  if (!gm.hidden) return;
-  setMenuText(); gm.style.opacity = '0.001'; gm.hidden = false; gm.style.width = MW + 'px';
-  const g = menuGeometry();
-  Object.assign(gm.style, {left: g.left + 'px', top: g.top + 'px', height: g.H + 'px'});
-  morph(g, false).then(() => { if (gm.classList.contains('open')) return; menuAnim.forEach(a => a.cancel()); menuAnim = []; gm.hidden = true; gm.style.opacity = ''; });
-}, 2500);
+// Play the opening once, invisibly, so the phone sets up the glass before the first real tap. The first forecast
+// waits for this (load() below), so the hourly row is not on screen while the menu animation settles; otherwise
+// the phone could drop the selected hour for a frame when the animation ended.
+let menuWarm = null;
+function warmMenu(){
+  if (menuWarm) return menuWarm;
+  menuWarm = new Promise(resolve => {
+    const finish = () => {
+      if (gm.classList.contains('open')) { resolve(); return; }      // a real open took over
+      menuAnim.forEach(a => a.cancel()); menuAnim = [];
+      gm.hidden = true; gm.style.opacity = '';
+      resolve();
+    };
+    if (!gm.hidden) { resolve(); return; }
+    try {
+      setMenuText(); gm.style.opacity = '0.001'; gm.hidden = false; gm.style.width = MW + 'px';
+      const g = menuGeometry();
+      Object.assign(gm.style, {left: g.left + 'px', top: g.top + 'px', height: g.H + 'px'});
+      morph(g, false).then(finish);
+    } catch { finish(); }
+  });
+  return menuWarm;
+}
+setTimeout(warmMenu, 2500);                                          // still warm up when there is no forecast to draw
 function openMenu(){
   if (gm.style.opacity) { menuAnim.forEach(a => a.cancel()); gm.style.opacity = ''; }
   const btn = $('moreBtn'); btn.classList.remove('lg-press', 'lg-release', 'btn-return');
   setMenuText();
+  setUpdateItem(true);
   gm.hidden = false; gs.hidden = false;
   gm.style.width = MW + 'px';
   const g = menuGeometry(); menuR = g;
@@ -4479,9 +4509,12 @@ const notesText = md => String(md || '').replace(/```[\s\S]*?```/g, '').replace(
   .replace(/[*_`]/g, '').replace(/\n{3,}/g, '\n\n').trim()
   .replace(/([^\n])\n(?![\n\-•]|\d+\. )/g, '$1 ');   // rejoin lines wrapped in the source, keep paragraphs and lists
 let usheet = null, latestRel = null;
-function setUpdateItem(){
+function setUpdateItem(force){
   const v = appVer(), newer = latestRel && v && verCmp(latestRel.tag_name, v) > 0;
-  $('mUpdate').innerHTML = newer ? `Update to ${esc(latestRel.tag_name)} <small class="new">new</small>` : `Check for updates${v ? ` <small>v${esc(v)}</small>` : ''}`;
+  const html = newer ? `Update to ${esc(latestRel.tag_name)} <small class="new">new</small>` : `Check for updates${v ? ` <small>v${esc(v)}</small>` : ''}`;
+  // only touch the menu DOM while it is open: relabelling the hidden menu during startup made the phone drop part of
+  // the hourly row for a frame. The label is refreshed in openMenu().
+  if (force || gm.classList.contains('open')) $('mUpdate').innerHTML = html;
 }
 // the Android app can download and install its own updates (8.66+); older versions and browsers fall back to the browser
 const inApp = () => { try { return !!(window.AndroidApp && window.AndroidApp.installUpdate); } catch { return false; } };
@@ -4494,7 +4527,7 @@ async function checkUpdate(manual, autoInstall){
     if (!r.ok) throw new Error(r.status);
     rel = await r.json();
   } catch { if (manual) skyToast('Couldn’t reach GitHub. Try again later.'); return; }
-  latestRel = rel; store.set('updCheck', Date.now()); setUpdateItem();
+  latestRel = rel; setUpdateItem();
   const v = appVer(), newer = v ? verCmp(rel.tag_name, v) > 0 : null;
   if (newer === false) { if (manual) skyToast(`You’re up to date · v${v}`); return; }
   // on its own the app offers each new version once; from the menu it always shows
