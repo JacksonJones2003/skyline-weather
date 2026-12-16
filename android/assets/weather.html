@@ -153,11 +153,11 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
 .moon svg{display:block;width:100%;height:100%}
 .shoot{position:absolute;width:130px;height:1.6px;border-radius:2px;transform-origin:0 50%;opacity:0;
   background:linear-gradient(90deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
-/* clear days: faint light rays turning slowly around the sun */
+/* clear days: faint static light rays around the sun */
 .rays{position:absolute;left:38%;top:-6vh;width:170vmax;height:170vmax;translate:-50% calc(-50% + .2 * min(120vw,900px));pointer-events:none;
   background:repeating-conic-gradient(from 0deg,rgba(255,250,232,.075) 0 3deg,rgba(255,250,232,0) 5deg 12deg,rgba(255,250,232,.04) 14deg 15deg,rgba(255,250,232,0) 17deg 24deg);
   -webkit-mask:radial-gradient(circle,#000 0,rgba(0,0,0,.5) 18%,transparent 45%);mask:radial-gradient(circle,#000 0,rgba(0,0,0,.5) 18%,transparent 45%);
-  animation:rays 150s steps(1500) infinite;   /* 0.24° ten times a second: looks the same, a tenth of the redraws */transition:opacity 1s;opacity:0}
+  animation:none;   /* static: rotating this huge layer made the WebView drop part of the hourly row for a frame */transition:opacity 1s;opacity:0}
 @keyframes rays{to{rotate:360deg}}
 /* while the page scrolls, the sky's own motion pauses (see setScrolling) */
 .scrolling .rays,.scrolling #stars canvas,.scrolling .water-reflection{animation-play-state:paused}
@@ -451,8 +451,9 @@ canvas#fx{position:absolute;inset:0;width:100%;height:100%}
 .anim .big,.anim .w{opacity:0;transform:translateY(6px);transition:opacity .6s .35s,transform .6s .35s}
 .anim.in .big,.anim.in .w{opacity:1;transform:none}
 /* opening: the forecast eases up out of the sky */
-.opening .hero,.opening .hourly,.opening .chip{animation:riseIn .9s cubic-bezier(.2,.8,.2,1) backwards}
-.opening .hourly{animation-delay:.12s}
+/* the hourly row is left out of the opening rise: promoting that section briefly and then releasing its layer made
+   the phone drop the row's icon/label underlay for a frame as the animation ended. */
+.opening .hero,.opening .chip{animation:riseIn .9s cubic-bezier(.2,.8,.2,1) backwards}
 .opening .daily,.opening .grid{animation:riseIn .9s cubic-bezier(.2,.8,.2,1) .22s backwards}
 @keyframes riseIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.anim *,.opening *{transition:none!important;animation:none!important}}
